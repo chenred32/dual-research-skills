@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+dist/
+research-backup-*/
+results/
+*.pdf
+*.xlsx
+*.json
+*.yaml
+.env
+report.md
+synthesis.md
