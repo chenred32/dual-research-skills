@@ -1,21 +1,26 @@
 """Audit academic projects and render traceable Markdown and Excel outputs."""
 import argparse
 import json
+import math
 import re
 from collections import defaultdict
 from datetime import date
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 from validate_json import check_fields, definitions, read
 
 KINDS = dict(experiment="实验", simulation="模拟", author_inference="作者推断",
              analyst_inference="分析者推断", review="综述转引")
 RELATIONS = dict(support="支持", contradict="冲突", context="背景")
+PUBLICATION = dict(published="正式发表", preprint="预印本", unknown="发表状态待核实")
+UNKNOWN = {"unknown", "n/a", "na", "none", "null", "not reported", "unspecified",
+           "-", "—", "?", "未知", "不明", "未说明", "未披露", "未报告", "待核实", "不详", "不适用"}
 HEADERS = {
-    "文献对比": ["对象", "来源", "题名", "作者", "年份", "DOI", "原文", "阅读范围", "数据集"],
-    "证据明细": ["命题", "来源", "类型", "结果", "值", "单位", "条件", "页码", "定位", "关系"],
-    "交叉验证": ["命题", "判定", "独立支持组数", "可核查来源", "冲突来源"],
+    "文献对比": ["对象", "来源", "题名", "作者", "年份", "DOI", "原文", "阅读范围", "数据集", "发表状态"],
+    "证据明细": ["命题", "来源", "类型", "结果", "值", "单位", "条件", "页码", "定位", "关系", "核查说明"],
+    "交叉验证": ["命题", "判定", "独立支持组数", "可核查来源", "冲突来源", "类型", "条件", "单位",
+                 "结果性质", "计入的数据集", "同源冲突数据集", "排除说明", "反证待核实"],
     "研究字段": ["对象", "分组", "字段", "值"],
     "检索日志": ["日期", "渠道", "检索式", "状态", "说明"],
     "待核实": ["对象", "事项"]
@@ -46,6 +51,21 @@ def load(path):
     return json.loads(path.read_text(encoding="utf-8-sig"))
 
 
+def normalized(text):
+    return " ".join(text.split())
+
+
+def doi_id(value):
+    require(nonempty(value), "Invalid DOI")
+    doi = re.sub(r"^doi:\s*", "", value.strip(), flags=re.I)
+    if re.match(r"^https?://", doi, re.I):
+        url = urlsplit(doi)
+        require(url.hostname in ("doi.org", "dx.doi.org"), "Invalid DOI resolver")
+        doi = unquote(url.path.removeprefix("/"), errors="strict")
+    require(re.fullmatch(r"10\.[0-9]{4,9}/\S+", doi), "Invalid DOI")
+    return doi.lower()
+
+
 def work_id(s):
     u = urlsplit(s["url"])
     require(u.scheme in ("https", "http") and u.hostname and not u.username and not u.password,
@@ -53,14 +73,77 @@ def work_id(s):
     require(all(nonempty(s[k]) for k in ("title", "authors", "dataset")), "Missing metadata")
     require(re.fullmatch(r"\d{4}", str(s["year"])), "Invalid year")
     require(s["access"] in ("full", "abstract", "metadata"), "Invalid access")
+    if "publication_status" in s:
+        require(s["publication_status"] in PUBLICATION,
+                "Invalid publication_status; record retractions only in the exclusion log")
     doi = s["doi"]
     if doi is not None:
-        doi = re.sub(r"^(https?://(dx\.)?doi\.org/|doi:\s*)", "", doi.strip().lower())
-        require(re.fullmatch(r"10\.\d{4,9}/\S+", doi), "Invalid DOI")
-        s["doi"] = doi
+        doi = doi_id(doi)
     else:
         require(nonempty(s.get("doi_note")), "Explain missing DOI")
-    return doi or re.sub(r"[\W_]", "", f"{s['title']}{s['authors']}{s['year']}".casefold())
+    if u.hostname in ("doi.org", "dx.doi.org"):
+        linked = doi_id(s["url"])
+        require(doi is None or doi == linked, f"DOI and URL disagree for {s['id']}")
+        doi = linked
+    s["doi"] = doi
+    fingerprint = tuple(re.sub(r"[\W_]", "", str(s[k]).casefold()) for k in ("title", "authors", "year"))
+    return doi or fingerprint, fingerprint
+
+
+def exclusions(s, e):
+    reasons = []
+    if e["relation"] == "context":
+        reasons.append("仅作背景")
+    if s["access"] != "full":
+        reasons.append("仅摘要")
+    if e["kind"] not in ("experiment", "simulation"):
+        reasons.append(KINDS[e["kind"]])
+    if s.get("publication_status") in ("preprint", "unknown"):
+        reasons.append(PUBLICATION[s["publication_status"]])
+    for label, value in (("数据集", s["dataset"]), ("条件", e["conditions"]), ("单位", e["unit"])):
+        if value is not None and normalized(value).casefold() in UNKNOWN:
+            reasons.append(label + "不明")
+    return "、".join(reasons)
+
+
+def joined(values):
+    return ", ".join(sorted(set(values)))
+
+
+def compare_claims(claims, rows):
+    """Compare only like observations. Source labels are local, dataset IDs are global."""
+    for cid, groups in claims.items():
+        direct = {key for key, group in groups.items() if any(not reason for *_, reason in group)}
+        kinds = {key[0] for key in direct}
+        # Keep groups with primary evidence ahead of background-only groups.
+        for key in sorted(groups, key=lambda key: key not in direct):
+            kind, conditions, unit, quantitative = key
+            support, opposing = defaultdict(set), defaultdict(set)
+            pending, excluded = set(), set()
+            for rel, ref, dataset, reason in groups[key]:
+                if reason:
+                    excluded.add(f"{ref}（{reason}）")
+                    if rel == "contradict":
+                        pending.add(ref)
+                elif rel == "support":
+                    support[dataset].add(ref)
+                elif rel == "contradict":
+                    opposing[dataset].add(ref)
+            mixed = support.keys() & opposing.keys()
+            counted = support.keys() - opposing.keys()
+            count = len(counted)
+            status = "多源待复核" if count >= 2 else "单一来源" if count else "证据不足"
+            if count == 1 and len(kinds) > 1:
+                status = "实测与模拟分开复核"
+            if opposing:
+                status = "存在冲突" if support else "仅有反证"
+            if pending:
+                status += "（反证待核实）"
+            rows["交叉验证"].append([
+                cid, status, count, joined(r for refs in support.values() for r in refs),
+                joined(r for refs in opposing.values() for r in refs), KINDS[kind], conditions,
+                unit, "定量" if quantitative else "定性", joined(counted), joined(mixed),
+                joined(excluded), joined(pending)])
 
 
 def audit(root, item=None):
@@ -74,7 +157,7 @@ def audit(root, item=None):
     require(ids and len(ids) == len(set(ids)), "No items or duplicate IDs")
     require(item is None or item in ids, "Unknown item")
     rows = {k: [] for k in HEADERS}
-    claims = defaultdict(list)
+    claims = defaultdict(lambda: defaultdict(list))
     seen = {}
     fingerprints = {}
     for obj in items:
@@ -102,29 +185,41 @@ def audit(root, item=None):
             sid = token(s["id"])
             ref = f"{key}/{sid}"
             require(sid not in refs, f"Duplicate reference {ref}")
-            work = work_id(s)
-            fingerprint = re.sub(r"[\W_]", "", f"{s['title']}{s['authors']}{s['year']}".casefold())
-            prior = fingerprints.get(fingerprint)
-            if prior is not None:
-                require(prior == s["dataset"], f"Review duplicate title and dataset for {ref}")
-            fingerprints[fingerprint] = s["dataset"]
+            work, fingerprint = work_id(s)
+            dataset = normalized(s["dataset"]).casefold()
+            if fingerprint in fingerprints:
+                first, prior, prior_work = fingerprints[fingerprint]
+                require(prior == dataset, f"Review duplicate title and dataset for {first} and {ref}")
+                if work != prior_work:
+                    rows["待核实"].append([key, f"{ref} 与 {first} 题录相同，核对 DOI 和版本"])
+            else:
+                fingerprints[fingerprint] = (ref, dataset, work)
             if work in seen:
-                prev, dataset = seen[work]
-                require(dataset == s["dataset"], f"Conflicting dataset for {prev} and {ref}")
-                rows["待核实"].append([key, f"{ref} 与 {prev} 同文，不重复计数"])
-            seen[work] = (ref, s["dataset"])
+                prev, previous_dataset, original, publication = seen[work]
+                require(previous_dataset == dataset, f"Conflicting dataset for {prev} and {ref}")
+                require(publication == s.get("publication_status", "published"),
+                        f"Review publication_status for {prev} and {ref}")
+                issue = "题录不同，核对题名、作者和年份" if original != fingerprint else "同文，不重复计数"
+                rows["待核实"].append([key, f"{ref} 与 {prev} {issue}"])
+            else:
+                seen[work] = (ref, dataset, fingerprint, s.get("publication_status", "published"))
             refs[sid] = s
             rows["文献对比"].append([obj["name"], ref, s["title"], s["authors"], s["year"],
-                                   s["doi"] or s["doi_note"], s["url"], s["access"], s["dataset"]])
+                                   s["doi"] or s["doi_note"], s["url"], s["access"], s["dataset"],
+                                   PUBLICATION.get(s.get("publication_status"), "未标注")])
         for e in d["evidence"]:
             cid = token(e["claim"])
             s = refs[e["source"]]
             ref = f"{key}/{s['id']}"
             require(s["access"] != "metadata", f"Metadata-only claim {ref}")
             require(all(nonempty(e[k]) for k in ("finding", "conditions", "locator")), f"Missing details {ref}")
-            if e["value"] is not None:
-                require(type(e["value"]) in (int, float) or nonempty(e["value"]), f"Invalid value {ref}")
-                require(nonempty(e["unit"]), f"Missing unit {ref}")
+            value, unit = e["value"], e["unit"]
+            if value is not None:
+                require(type(value) is int or (type(value) is float and math.isfinite(value))
+                        or nonempty(value), f"Invalid value {ref}")
+                require(nonempty(unit), f"Missing unit {ref}")
+            elif unit is not None and unit != "":
+                require(nonempty(unit), f"Invalid unit {ref}")
             page = e["page"]
             if s["access"] == "abstract":
                 require(page is None and e["locator"].casefold() in ("摘要", "abstract"), "Invalid abstract locator")
@@ -134,22 +229,17 @@ def audit(root, item=None):
             else:
                 require(nonempty(str(page)) and re.search(r"\d", str(page)), "Invalid page")
             kind, relation = e["kind"], e["relation"]
-            rows["证据明细"].append([cid, ref, KINDS[kind], e["finding"], e["value"], e["unit"],
-                                   e["conditions"], page, e["locator"], RELATIONS[relation]])
-            eligible = (s["access"] == "full" and kind in ("experiment", "simulation")
-                        and s["dataset"].strip().casefold() not in ("unknown", "n/a", "未知"))
-            claims[cid].append((relation, ref, s["dataset"].strip().casefold(), eligible, kind))
-    for cid, group in claims.items():
-        support = [(ref, dataset, kind) for rel, ref, dataset, ok, kind in group if ok and rel == "support"]
-        conflicts = sorted({ref for rel, ref, *_ in group if rel == "contradict"})
-        count = len({ds for _, ds, _ in support})
-        status = "多源待复核" if count >= 2 else "单一来源" if count else "证据不足"
-        if len({k for _, _, k in support}) > 1:
-            status = "实测与模拟分开复核"
-        if conflicts:
-            status = "存在冲突"
-        rows["交叉验证"].append([cid, status, count, ", ".join(sorted({r for r, _, _ in support})),
-                                  ", ".join(conflicts)])
+            reason = exclusions(s, e)
+            note = "支持候选" if relation == "support" else "直接反证"
+            if reason:
+                note = f"不计入（{reason}）"
+            rows["证据明细"].append([cid, ref, KINDS[kind], e["finding"], value, unit,
+                                   e["conditions"], page, e["locator"], RELATIONS[relation], note])
+            group = (kind, normalized(e["conditions"]), normalized(unit) if unit else "", value is not None)
+            claims[cid][group].append((relation, ref, normalized(s["dataset"]).casefold(), reason))
+            if reason and relation == "contradict":
+                rows["待核实"].append([key, f"{cid} [{ref}] 反证待核实（{reason}）"])
+    compare_claims(claims, rows)
     if item is None:
         log = load(root / "search.json")
         require(isinstance(log, list) and log, "Missing search log")
@@ -206,7 +296,8 @@ def excel(path, rows):
                     cell.font = Font(bold=True, color="FFFFFF")
                     cell.fill = PatternFill("solid", fgColor="17465A")
                     ws.column_dimensions[get_column_letter(j)].width = 44 if val in (
-                        "题名", "说明", "原文", "条件", "结果", "值", "事项", "检索式", "DOI") else 22
+                        "题名", "说明", "原文", "条件", "结果", "值", "事项", "检索式", "DOI",
+                        "核查说明", "判定", "计入的数据集", "可核查来源", "冲突来源", "排除说明", "反证待核实") else 22
                 elif i % 2 == 0:
                     cell.fill = PatternFill("solid", fgColor="EAF5F5")
         ws.auto_filter.ref = ws.dimensions
@@ -239,6 +330,7 @@ if __name__ == "__main__":
     check = cmd.add_parser("check")
     check.add_argument("root", type=Path)
     check.add_argument("--item")
+    check.add_argument("--claims", action="store_true", help="Print comparison groups as JSON")
     export = cmd.add_parser("report")
     export.add_argument("root", type=Path)
     export.add_argument("--out", default=".")
@@ -247,7 +339,11 @@ if __name__ == "__main__":
     try:
         if args.action == "check":
             _, rows = audit(args.root, args.item)
-            print({k: len(v) for k, v in rows.items()})
+            if args.claims:
+                groups = [dict(zip(HEADERS["交叉验证"], row, strict=True)) for row in rows["交叉验证"]]
+                print(json.dumps(groups, ensure_ascii=False, indent=2))
+            else:
+                print({k: len(v) for k, v in rows.items()})
         else:
             report(args.root, args.out, args.only)
     except (KeyError, TypeError, ValueError, OSError, ImportError) as exc:

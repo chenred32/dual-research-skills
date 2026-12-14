@@ -55,7 +55,7 @@ uncertain: []
 
 ## 从统一入口调研或续研
 
-版本 2.0.0 · [源码与校验清单](https://github.com/chenred32/dual-research-skills)。
+版本 2.1.0 · [源码与校验清单](https://github.com/chenred32/dual-research-skills)。
 
 用户使用本技能提出深度调研任务时，按研究目的选择模式。用户已给出范围、时间和交付物时，直接推进。针对简短答疑只需按目标查证，无需创建完整项目目录。
 
