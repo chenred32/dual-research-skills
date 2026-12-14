@@ -6,6 +6,7 @@ results/
 *.pdf
 *.xlsx
 *.json
+!/release.json
 *.yaml
 .env
 report.md

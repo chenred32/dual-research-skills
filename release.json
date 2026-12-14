@@ -1,0 +1,14 @@
+{
+  "version": "2.0.0",
+  "source": "chenred32/dual-research-skills",
+  "files": {
+    "SKILL.md": "f42ad9e8f65091d9acc73562be99d5c9a05e10ffa01703a2f5b9960964d51676",
+    "academic.md": "7a805c586a0b81da8331559de726562425266473132682c954d8856696473940",
+    "research-add-items.md": "32f9cd32f18ab9c28f082a9f11be07661fbd248a19e92fb1e94b62542c73abdb",
+    "research-add-fields.md": "384d132db1f83ec5bdfedfaf0747cfecfe76dc662fbab12b1a0f6a676456fba9",
+    "research-deep.md": "25d6597e5f1e0958215caa58481a5679fe27038d06316357830d27b18c273ad8",
+    "research-report.md": "7084fcdfd53b9a8ee4f9ab062ba0ee33db7c83533bbb16d24e9a75a6c5e910f4",
+    "validate_json.py": "48a787428741a958cf1447027e207d02073ef11b31d689273467b72e91851a1b",
+    "evidence.py": "e2db98f8c57022c53680af2d869843e64a4a23943ed48cf340564a346796ee09"
+  }
+}

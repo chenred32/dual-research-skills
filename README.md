@@ -1,75 +1,62 @@
-# Dual Research Skills
+# Dual Research Skills 2.0.0
 
-面向 Codex 的五个深度调研技能。按问题需要的证据选择流程，支持增量补查、断点续研和中文学术综述。
+用一个 research 入口完成通用调研和学术调研。按问题需要的证据选择模式，支持补充对象、增补字段、断点续研和中文报告。
 
-| 你要解决的问题 | 采用的流程 | 默认交付物 |
+| 目标 | 模式 | 常见交付 |
 | --- | --- | --- |
-| 采购设备、比较厂商服务、跟踪政策与行业动态 | general 通用 | Markdown 调研报告 |
-| 综述论文、核对试验参数、比较模型与实测结果 | academic 学术 | 中文 Markdown 综述和 Excel 文献对比表 |
-| 同时核对实验结果与供应商报价 | 拆成两个子项目 | 两份子报告与决策摘要 |
+| 比较产品、供应商、市场或政策 | general | 带来源的 Markdown 报告 |
+| 核对实验参数、模型、机理或原始论文 | academic | 中文综述和 Excel 文献对比 |
+| 混合任务 | 按证据类型分别处理 | 区分实测结果与供应商主张，按需分项目 |
 
-## 从源码生成技能
+## 从源码安装
 
-仓库根目录存放五个可直接审阅的 Markdown 源文件。下载源码并解压，或克隆仓库。进入项目根目录后运行下列命令。安装脚本只用 Python 标准库，建议 Python 3.10 及以上。
+使用 Python 3.10 或更新版本，在仓库根目录运行以下命令。安装器和版本检查仅用标准库。字段校验和 Excel 导出的依赖版本记录在 [requirements.txt](requirements.txt)。
 
 ```sh
 python install.py
+python verify_release.py dist/skills/research
 ```
 
-默认在 dist/skills 生成五个标准技能目录，每个目录含 SKILL.md。可直接让支持读取文件的助手从 dist/skills/research/SKILL.md 开始执行。若要更新现有 Codex 技能，可指定目标目录。Windows PowerShell 示例为
+默认生成一个包含八个文件的目录。宿主从其中的 SKILL.md 进入，按需读取阶段说明。实际加载和斜杠命令支持取决于宿主。需要覆盖已有安装时，先比较并保留本地定制。目标应指向 research 的父目录。
 
 ```powershell
 python .\install.py --target "$HOME\.codex\skills"
+python .\verify_release.py "$HOME\.codex\skills\research"
 ```
 
-macOS 或 Linux 可运行 `python install.py --target "$HOME/.codex/skills"`。自定义技能路径请换成实际目录。只更新清单中的八个文件。若已有同名文件，先在目标目录的上一级生成带时间戳的 research-backup 备份。重复运行会跳过相同内容。恢复时将下例中的 BACKUP_PATH 换成实际备份目录。
+再次运行会跳过内容相同的文件。安装器会在目标目录的上一级备份被覆盖的文件。以下命令只恢复备份内的原件，保留新增文件。请替换 BACKUP_PATH 为真实备份路径。
 
 ```powershell
 python .\install.py --target "$HOME\.codex\skills" --restore "BACKUP_PATH"
 ```
 
-恢复仅覆盖已备份的文件，保留新增文件。脚本不改 PATH、Python 环境、Work 加载方式、模型或 MCP 配置。实际自动发现和命令支持取决于宿主。
+从 1.x 迁移时，旧的四个独立阶段目录不会被删除或重新安装。若有重复触发，先核实旧目录的用途，再按宿主支持的方式停用旧入口。原有项目、字段和执行授权继续适用。手工修改过的文件需先合并再更新。
 
-## 五个入口
-
-| 入口与源码 | 用途 |
-| --- | --- |
-| [research](research.md) | 确定模式、范围与对象，生成 outline.yaml 和 fields.yaml |
-| [research-add-items](research-add-items.md) | 去重后增补对象，保留已有记录 |
-| [research-add-fields](research-add-fields.md) | 增补字段并标出需补查的结果 |
-| [research-deep](research-deep.md) | 分批查证与校验，支持按对象续研 |
-| [research-report](research-report.md) | 按模式汇总和导出 |
-
-在支持技能的客户端用自然语言指定技能，或按其支持的命令格式调用。例如
+## 使用
 
 ```text
-/research 比较高校实验室仪器的采购价格与售后条款
-/research --mode academic 综述太阳能集热器试验与数值预测偏差，给出原文定位
-/research-add-items 增加近三年发表的独立验证研究
-/research-add-fields 增加测量不确定度、适用范围和试验规模
-/research-deep
-/research-report
+/research --mode academic 对比实验测量与数值模拟的不确定度
+/research --mode general 对比三种测量设备的选型条件
+/research 在现有项目中增加两篇论文，只补查缺少的实验条件
 ```
 
-可以一次要求完成全流程。未指定模式时由助手阅读研究目标判断。旧大纲无 mode 时沿用 general。通用模式保留两种字段结构、英文结果值、批次确认、可选目录字段和跳过不确定值的规则。既有项目迁移前保留原始结果。
+[研究入口](research.md)按需调用[增补对象](research-add-items.md)、[增补字段](research-add-fields.md)、[执行与续研](research-deep.md)、[汇总与导出](research-report.md)。仅要求大纲或一次性答复时遵守交付范围，无需建立完整项目。
 
-## 学术模式的证据要求
+[学术模式](academic.md)记录来源、阅读范围、条件、单位和页码或章节。区分实验、模拟、综述转引和推断，按原始数据集复核独立支持。检索和写回权限由宿主及用户授权决定。脚本只在本地校验已有数据，不会自动下载论文或修改文献库。报告含证据明细和交叉验证，程序不能验证原文真伪。
 
-[学术流程与数据示例](academic.md)说明如何在当前助手内使用可用的 Zotero、Google Scholar 和 ScanSci-PDF 接口。工具按宿主提供的权限调用，离线脚本只处理结果。检索受限时记录失败与替代渠道。默认只读 Zotero，写回须有用户指示。
+## 运行与版本核对
 
-每条证据关联文献、页码或章节、图表、单位和条件。保留无 DOI 说明，区分实验、仿真、综述转引和推断。按原始数据集统计独立支持，出现矛盾时显示冲突。重复版本和数据集需要研究者复核。脚本能发现结构错误，无法验证原文真伪或替代学术判断。
+建议使用独立环境。以下 PowerShell 示例适用于已选定可信 Python 且目标环境尚未创建的情况。已有环境请先检查依赖，避免覆盖。
 
-Excel 含文献对比、证据明细、交叉验证、研究字段、检索日志、待核实六张表。报告正文由助手撰写，脚本对照来源编号并附加明细。仅需 Markdown 时可用 --only md。
-
-## 校验与测试
-
-字段校验及学术脚本需要 PyYAML，Excel 导出和测试另需 openpyxl。使用已有的相应 Python 环境。以下命令在仓库根目录执行，PROJECT 指向实际研究项目，数据格式见上方学术流程。
-
-```sh
-python -m unittest -v test_research
-python validate_json.py -f PROJECT/fields.yaml -d PROJECT/results
-python evidence.py check PROJECT
-python evidence.py report PROJECT --out review-01
+```powershell
+python -m venv "$HOME\.venvs\research"
+$ResearchPython = Join-Path $HOME '.venvs\research\Scripts\python.exe'
+& $ResearchPython -m pip install -r requirements.txt
+& $ResearchPython -m unittest -v test_research
+& $ResearchPython validate_json.py -f PROJECT/fields.yaml -d PROJECT/results
+& $ResearchPython evidence.py report PROJECT --out review-01
 ```
 
-第一条使用合成数据，无需联网。第二条用于通用结果，后两条用于学术项目。请将研究数据放在独立目录，不要把私有论文、配置、凭据或检索日志提交到公开仓库。
+把 PROJECT 替换成项目路径。最后两条分别用于通用和学术项目。测试仅用合成数据。导出时检查六张工作表和 Markdown 来源标识。已有报告不会被覆盖。
+
+[release.json](release.json)按安装后的文件名记录 UTF-8 文本的 SHA-256，忽略 BOM 和 CRLF 与 LF 的差异。核对时使用同一提交的源码与清单，按实际文件逐项比较。校验器报告缺失或变化的受管文件，保留额外的本地文件。不同宿主的安装需分别核实，不可读的文件标为未验证。不要把私有研究数据、个人路径、凭据或内部任务内容提交到公开仓库。

@@ -5,14 +5,14 @@
 ## 自动调用与降级
 
 1. 生成中英文关键词、同义词和排除词。仅将允许公开的检索词发送给外部服务。遵循用户指定的平台、时间和联网限制。不要上传本地全文、内部项目名称、笔记或私有数据。无联网许可时只做本地分析。
-2. 每次先发现当前可用工具，不能仅凭配置声称可用。有 Zotero 时自动执行 zotero_status、zotero_search，按 DOI、题名检索，用 zotero_get_item、zotero_get_item_children、zotero_get_fulltext 核对已有记录和附件。仅当用户要求导入或写回时，去重后写指定分类、标签和子笔记，回读确认。禁止批量改动无关记录。
-3. 外部检索优先自动调用 Google Scholar。支持 SerpApi 时用 search 的 params 传入 engine=google_scholar 和 q，按提供的接口设置时间范围，或用可访问的 Scholar 网页。补充前向、后向引文和相反证据。用 Crossref、OpenAlex、出版方或可用中文数据库核对题名、年份、DOI、更正与撤稿。无法使用 Scholar 时记录限制并改用可用来源。不得将普通网页搜索称为 Scholar 检索。
-4. 对库中缺失的论文，自动尝试可用的 ScanSci-PDF 接口 search_papers(query, limit, year_range) 和 fetch_paper(identifier, format="markdown")，必要时 get_paper_metadata(doi)。仅访问开放或有授权的资料。接口缺失、付费限制或失败时查出版社开放版本或机构库。核对全文首页、版本、页码和图表，Markdown 或索引文本丢失版面时回到原 PDF。无法定位时注明原因，不能编页码。摘要只能支持摘要明确给出的信息，检索摘要片段不能作证据。
-5. 在项目根目录写 search.json，内容为数组。每次记录 date（YYYY-MM-DD）、channel、query、status（ok、unavailable、restricted、failed）、note（筛选范围、纳入排除理由、命中数或降级路径）。记录未能运行的渠道，不编造数量。按标准化 DOI 去重，缺 DOI 时核对题名、年份、作者。预印本、期刊版、综述转引和同源数据不能算独立佐证。
+2. 按需发现已注册工具并核对参数，环境不变时复用结果。单篇精读先读指定全文与图表。查库、去重、取附件或写回时优先本机 Zotero，按需使用 zotero_status、zotero_search、zotero_get_item、zotero_get_item_children、zotero_get_fulltext。只在用户授权下导入、分类和写回。优先复用工具的真实回读证据，检查 write_errors 为空、missing_tags 为空、要求子笔记时 child_note_verified 为真。未覆盖的目标分类和附件另行核实，保护原条目和笔记。
+3. 外部检索按证据缺口选择 Google Scholar、出版社、Crossref、OpenAlex 或专业库。SerpApi 使用 engine=google_scholar，不得把普通网页检索称为 Scholar。按任务范围补查反例、更正、撤稿和相关文献。如果任务限定 Scholar 只做关键词补检，禁止扩展至引文、相关论文或版本追踪。
+4. 需要全文时先复用已有附件，仅使用开放或获授权来源。使用实际暴露的 ScanSci-PDF 接口及参数。当前参考映射为 scansci_pdf_search 检索，scansci_pdf_citation 的 metadata 格式核题录，scansci_pdf_download 或 scansci_pdf_batch_download 取全文。先确认可用的来源参数符合用户授权，不能依赖宽于授权的默认策略。接口缺失或无法限制来源时直接使用出版社或开放库。未取得全文注明限制。核对 PDF 首页、版本和图表，摘要只支持其明确内容，不凭检索片段推断细节。
+5. 结构化项目在根目录记录 search.json 数组，含 date、channel、query、status（ok、unavailable、restricted、failed）和 note，记录纳排、命中及覆盖限制。一次性答复按要求直接给出检索范围和证据。DOI 标准化去重，缺 DOI 核对题名、年份和作者。预印本、转引、同源数据不算独立佐证。
 
 ## 数据约定
 
-沿用 outline.yaml 和 fields.yaml。学术对象可按论文或子问题组织，统一分配稳定 id。自定义字段放 data，数值须在证据中可追溯。每个结果写成以下形状。下列内容全部为虚构格式示例，不得作为真实引用。
+以下文件约定用于需要持久化和结构化验收的项目。沿用 outline.yaml 和 fields.yaml。学术对象可按论文或子问题组织，统一分配稳定 id。自定义字段放 data，数值须在证据中可追溯。每个结果写成以下形状。下列内容全部为虚构格式示例，不得作为真实引用。
 
 ```json
 {
@@ -41,8 +41,7 @@
 在项目目录写 synthesis.md。中文综述开头直接回答研究问题，说明检索边界和纳排标准，分述实测与模拟、机制解释、差异原因和工程适用范围，最后给出证据薄弱处与下一步验证建议。用上述引用标识支撑各段。字段值里的局部来源号只在所属对象内有效。
 
 ```text
-python "RESEARCH/evidence.py" check .
-python "RESEARCH/evidence.py" report .
+RESEARCH_PYTHON "RESEARCH/evidence.py" report .
 ```
 
-用实际路径替换 RESEARCH。脚本生成 report.md 和 comparison.xlsx，支持 --only md 或 --only xlsx。已有输出先归档或另选 --out 子目录。完整性检查不能判定论文真实性或证明因果关系。缺少依赖时明确告知未运行的步骤，可用已有电子表格工具按同样结构生成成果，不要改动环境。
+按 SKILL.md 的本地脚本约定选择 RESEARCH_PYTHON，用实际路径替换 RESEARCH。report 已内置跨项审查，单独验收或定位错误才额外运行 check。脚本生成 report.md 和 comparison.xlsx，支持 --only md 或 --only xlsx。已有输出优先另选 --out 子目录，获得授权后才归档旧版。完整性检查不能判定论文真实性或证明因果关系。缺少依赖时明确告知未运行的步骤，可用已有电子表格工具按同样结构生成成果，不要改动环境。

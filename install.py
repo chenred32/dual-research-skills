@@ -1,18 +1,24 @@
-"""Assemble or update the five skills. No global settings or packages are changed."""
+"""Assemble the unified research directory without installing Python packages."""
 import argparse
 import shutil
 from datetime import datetime
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-NAMES = ("research", "research-deep", "research-report", "research-add-items", "research-add-fields")
-FILES = {Path(n) / "SKILL.md": n + ".md" for n in NAMES}
-FILES.update({Path("research") / n: n for n in ("academic.md", "validate_json.py", "evidence.py")})
-
+FILES = {Path("research") / dest: src for dest, src in (
+    ("SKILL.md", "research.md"), ("academic.md", "academic.md"),
+    ("research-add-items.md", "research-add-items.md"),
+    ("research-add-fields.md", "research-add-fields.md"),
+    ("research-deep.md", "research-deep.md"),
+    ("research-report.md", "research-report.md"),
+    ("validate_json.py", "validate_json.py"), ("evidence.py", "evidence.py"),
+)}
 
 def install(target, restore=None):
     root = target.expanduser().resolve()
     source = restore.resolve() if restore else HERE
+    if restore and not (source / "research").is_dir():
+        raise ValueError("Invalid backup directory")
     pairs = {}
     for rel, name in FILES.items():
         src = source / (rel if restore else name)
