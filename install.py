@@ -12,6 +12,7 @@ FILES = {Path("research") / dest: src for dest, src in (
     ("research-deep.md", "research-deep.md"),
     ("research-report.md", "research-report.md"),
     ("validate_json.py", "validate_json.py"), ("evidence.py", "evidence.py"),
+    ("rounds.py", "rounds.py"),
 )}
 
 def install(target, restore=None):

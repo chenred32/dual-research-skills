@@ -1,11 +1,17 @@
 ---
 name: research
-description: "针对多来源技术对标、研究现状、系统选型、学术综述和既有调研续研进行证据综合，支持 /research。简单事实、常规选型、单篇论文解读和只写研究提示词无需完整流程。"
+description: "针对多来源技术对标、研究现状、系统选型、学术综述和续研，按子问题执行多轮检索、原文追溯、反例检索与独立复核，支持 /research。简单事实、常规选型、单篇论文解读和只写研究提示词无需完整流程。"
 ---
 
 # 研究立项
 
-识别 /research [--mode academic|general] 主题。要求完整研究、综述或报告时，在约定范围内继续执行 research-deep 和 research-report。仅要求大纲时到大纲为止。各阶段共用同一入口，按需读同目录文件。
+识别 /research [--mode academic|general] [--depth quick|deep|exhaustive] 主题。要求完整研究、综述或报告时，先读 research-deep.md，执行多轮检索后再按 research-report.md 汇总。仅要求大纲时到大纲为止。各阶段共用同一入口，按需读同目录文件。
+
+## 选择检索深度
+
+完整调研默认 deep，每条核心子问题计划 4 个有效轮次，仍有关键缺口时继续，通常最多尝试 7 轮。用户要求尽可能全面、系统追溯或穷尽检索时采用 exhaustive，计划 6 轮，通常最多尝试 10 轮。明确要求快速扫查用 quick，计划 1 轮，最多尝试 2 轮。简单答疑、仅整理现有材料、按指定范围做增量补检时遵循原任务，不机械套用轮数。
+
+用户指定的深度、轮数、期限、费用、来源限制和已确认的定时任务规则优先。新项目按需把深度、子问题及用户给定的上限写入 execution.search。续研沿用原计划，改变范围或深度时保留历史并另建计划。一次性研究在会话中执行相同的轮末复盘，无需落盘。轮数按证据反馈计算，不能把同批并行查询、不同站点或重试次数分别算作一轮。
 
 ## 先看问题要用什么证据回答
 
@@ -37,6 +43,11 @@ execution:
   batch_size: 3
   items_per_agent: 1
   output_dir: results
+  search:
+    depth: deep
+    tracks:
+      specs: 在目标工况下能达到哪些规格
+      limits: 哪些实测结果或使用限制会改变选型
 ```
 
 fields.yaml
@@ -55,7 +66,7 @@ uncertain: []
 
 ## 从统一入口调研或续研
 
-版本 2.1.0 · [源码与校验清单](https://github.com/chenred32/dual-research-skills)。
+版本 2.2.0 · [源码与校验清单](https://github.com/chenred32/dual-research-skills)。
 
 用户使用本技能提出深度调研任务时，按研究目的选择模式。用户已给出范围、时间和交付物时，直接推进。针对简短答疑只需按目标查证，无需创建完整项目目录。
 

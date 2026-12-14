@@ -1,14 +1,15 @@
 {
-  "version": "2.1.0",
+  "version": "2.2.0",
   "source": "chenred32/dual-research-skills",
   "files": {
-    "SKILL.md": "33cddebe9beec490bb05a18800434131830d0c2ed8fd65492474a227eb3a01e8",
-    "academic.md": "c4912f1bc8196ed068032da2efb03150efcc0ae6410ee5cb989f6a87ab8ec2b8",
+    "SKILL.md": "2a378ce0168722660aa6115abf73aadc7f21fa425147debc39c956d047c280e3",
+    "academic.md": "53b2a6a33ae39918fc449418209606c07dbdd1d2d0b74ad1e600c599370ed243",
     "research-add-items.md": "32f9cd32f18ab9c28f082a9f11be07661fbd248a19e92fb1e94b62542c73abdb",
     "research-add-fields.md": "384d132db1f83ec5bdfedfaf0747cfecfe76dc662fbab12b1a0f6a676456fba9",
-    "research-deep.md": "44086330126c0a0170443b1a7fe6f45bb3533d75d7dc82872923810b922c027a",
-    "research-report.md": "a1adc9dafdf7829126c131402cc918845769b3a011d94767915755553627c5e8",
+    "research-deep.md": "5db8e5c88aaec0d9f656f0458ad5a59ef758aec0ec98c8cbc9544b478e2be899",
+    "research-report.md": "a34d2bb130e721892755d8b7bff881e019f1e30d7f093843d3e13257f502ed0b",
     "validate_json.py": "48a787428741a958cf1447027e207d02073ef11b31d689273467b72e91851a1b",
-    "evidence.py": "2a608efb528e08c62a348ebe5219ca678efe57f6ebad572fdd6eab5402e46eec"
+    "evidence.py": "3e2b4cabe81cf16e0c930451aac5f1b246cfb7d3d48bd849679ca5140b8e352a",
+    "rounds.py": "7569c6f07ef7d63e84cbb48c3b5edb778cafed3d918d4ae342ec813ede8a9905"
   }
 }

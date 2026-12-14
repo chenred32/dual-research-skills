@@ -63,6 +63,22 @@ class Study(unittest.TestCase):
         with self.assertRaises(ValueError):
             report(self.root)
 
+    def test_partial_rounds_in_report(self):
+        self.cfg["execution"] = dict(search=dict(tracks={"q": "示例问题"}))
+        old = json.loads((self.root / "search.json").read_text(encoding="utf-8"))[0]
+        self.write("search.json", [old, dict(old, track="q", phase="map", round=1,
+                                          review=dict(new=["s1"], gap="需要原文", next="全文表 1"))])
+        self.save()
+        report(self.root)
+        md = (self.root / "report.md").read_text(encoding="utf-8")
+        self.assertIn("有效 1/4 轮", md)
+        self.assertIn("需要原文", md)
+        wb = load_workbook(self.root / "comparison.xlsx")
+        self.addCleanup(wb.close)
+        self.assertIsNone(wb["检索日志"]["G2"].value)
+        self.assertEqual(wb["检索日志"]["G3"].value, 1)
+        self.assertIn("继续检索", wb["待核实"]["B2"].value)
+
     def test_no_double_count(self):
         self.second(doi="10.0000/example", dataset="set1")
         self.assertEqual(self.check()["交叉验证"][0][2], 1)
@@ -291,7 +307,7 @@ class Study(unittest.TestCase):
         install(target)
         self.assertTrue(all((target / k).is_file() for k in FILES))
         self.assertEqual({p.name for p in target.iterdir()}, {"research"})
-        self.assertEqual(len(FILES), 8)
+        self.assertEqual(len(FILES), 9)
         manifest = json.loads(Path(__file__).with_name("release.json").read_text(encoding="utf-8"))
         self.assertEqual(set(manifest["files"]), {p.name for p in FILES})
         self.assertEqual(compare(target / "research", manifest), [])

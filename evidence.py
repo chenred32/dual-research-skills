@@ -4,11 +4,11 @@ import json
 import math
 import re
 from collections import defaultdict
-from datetime import date
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 from validate_json import check_fields, definitions, read
+from rounds import STATES, plan, validate_entry
 
 KINDS = dict(experiment="实验", simulation="模拟", author_inference="作者推断",
              analyst_inference="分析者推断", review="综述转引")
@@ -22,7 +22,7 @@ HEADERS = {
     "交叉验证": ["命题", "判定", "独立支持组数", "可核查来源", "冲突来源", "类型", "条件", "单位",
                  "结果性质", "计入的数据集", "同源冲突数据集", "排除说明", "反证待核实"],
     "研究字段": ["对象", "分组", "字段", "值"],
-    "检索日志": ["日期", "渠道", "检索式", "状态", "说明"],
+    "检索日志": ["日期", "渠道", "检索式", "状态", "说明", "子问题", "轮次", "阶段", "轮末复盘"],
     "待核实": ["对象", "事项"]
 }
 
@@ -243,11 +243,19 @@ def audit(root, item=None):
     if item is None:
         log = load(root / "search.json")
         require(isinstance(log, list) and log, "Missing search log")
+        search = cfg.get("execution", {}).get("search")
+        if search is not None:
+            progress = plan(search, log)
+            for track in progress["tracks"]:
+                if track["state"] != "complete":
+                    message = [STATES[track["state"]], f'有效 {track["effective"]}/{progress["target"]} 轮',
+                               track["gap"], track.get("reason"), track.get("task"), track["next_query"]]
+                    rows["待核实"].append([track["track"], " · ".join(filter(None, message))])
         for entry in log:
-            date.fromisoformat(entry["date"])
-            require(entry["status"] in ("ok", "unavailable", "restricted", "failed"), "Invalid search status")
-            require(all(nonempty(entry[k]) for k in ("channel", "query", "note")), "Incomplete search log")
-            rows["检索日志"].append([entry[k] for k in ("date", "channel", "query", "status", "note")])
+            if search is None:
+                validate_entry(entry)
+            rows["检索日志"].append([entry.get(k) for k in (
+                "date", "channel", "query", "status", "note", "track", "round", "phase", "review")])
     return cfg["topic"], rows
 
 
@@ -296,7 +304,7 @@ def excel(path, rows):
                     cell.font = Font(bold=True, color="FFFFFF")
                     cell.fill = PatternFill("solid", fgColor="17465A")
                     ws.column_dimensions[get_column_letter(j)].width = 44 if val in (
-                        "题名", "说明", "原文", "条件", "结果", "值", "事项", "检索式", "DOI",
+                        "题名", "说明", "原文", "条件", "结果", "值", "事项", "检索式", "DOI", "轮末复盘",
                         "核查说明", "判定", "计入的数据集", "可核查来源", "冲突来源", "排除说明", "反证待核实") else 22
                 elif i % 2 == 0:
                     cell.fill = PatternFill("solid", fgColor="EAF5F5")
